@@ -1,6 +1,5 @@
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import { config } from '../config/env';
+import { generateGroqJson, isGroqConfigured } from './groqClient';
 
 export const MonthlyAiAnalysisSchema = z.object({
   summary: z.string(),
@@ -64,23 +63,6 @@ export interface MonthlyAnalysisContextSnapshot {
 }
 
 export class MonthlyAnalysisAi {
-  private static aiClient: GoogleGenAI | null = null;
-
-  private static getClient(): GoogleGenAI | null {
-    if (
-      !this.aiClient &&
-      config.geminiApiKey &&
-      config.geminiApiKey !== 'your_gemini_api_key_here'
-    ) {
-      try {
-        this.aiClient = new GoogleGenAI({ apiKey: config.geminiApiKey });
-      } catch (err) {
-        console.warn('[MonthlyAnalysisAi] Failed to initialize GoogleGenAI:', err);
-      }
-    }
-    return this.aiClient;
-  }
-
   static generateFallbackAnalysis(
     snapshot: MonthlyAnalysisContextSnapshot
   ): MonthlyAiAnalysisResponse {
@@ -187,9 +169,7 @@ export class MonthlyAnalysisAi {
   static async generateMonthlyAnalysis(
     snapshot: MonthlyAnalysisContextSnapshot
   ): Promise<MonthlyAiAnalysisResponse> {
-    const client = this.getClient();
-
-    if (!client) {
+    if (!isGroqConfigured()) {
       return this.generateFallbackAnalysis(snapshot);
     }
 
@@ -225,39 +205,16 @@ MONTHLY FINANCIAL DATA SNAPSHOT:
 ${JSON.stringify(snapshot, null, 2)}
 `;
 
-      const modelsToTry = ['gemini-2.5-flash', 'gemini-1.5-flash'];
-      let text: string | undefined;
-
-      for (const model of modelsToTry) {
-        try {
-          const response = await client.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json'
-            }
-          });
-          if (response.text) {
-            text = response.text;
-            break;
-          }
-        } catch (modelErr: any) {
-          console.warn(
-            `[MonthlyAnalysisAi] Model ${model} unavailable (${modelErr?.message || modelErr}), trying fallback model...`
-          );
-        }
-      }
-
-      if (!text) {
-        throw new Error('All Gemini models unavailable or returned 503');
-      }
-
-      const parsed = JSON.parse(text.trim());
+      const parsed = await generateGroqJson({
+        prompt,
+        system: 'You are a monthly financial analyst. Always respond with a single valid JSON object only.',
+        logTag: '[MonthlyAnalysisAi]'
+      });
       return MonthlyAiAnalysisSchema.parse(parsed);
-    } catch (err) {
+    } catch (err: any) {
       console.warn(
-        '[MonthlyAnalysisAi] Gemini API call error or timeout; utilizing verified deterministic engine:',
-        err
+        '[MonthlyAnalysisAi] Groq API call error or timeout; utilizing verified deterministic engine:',
+        err?.message || err
       );
       return this.generateFallbackAnalysis(snapshot);
     }

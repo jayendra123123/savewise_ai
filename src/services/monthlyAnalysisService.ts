@@ -748,7 +748,7 @@ export class MonthlyAnalysisService {
       });
     }
 
-    // 13. Gemini AI Analysis
+    // 13. Groq AI Analysis
     const aiSnapshot: MonthlyAnalysisContextSnapshot = {
       selectedMonth,
       monthLabel,

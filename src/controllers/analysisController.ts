@@ -32,7 +32,7 @@ export class AnalysisController {
       const data = await MonthlyAnalysisService.getMonthlyAnalysis(
         req.user!.userId,
         month,
-        true // trigger live Gemini AI invocation
+        true // trigger live Groq AI invocation
       );
       sendSuccess(res, data, 'AI monthly financial analysis generated successfully');
     } catch (err) {

@@ -4,11 +4,22 @@ exports.ExpenseController = void 0;
 const expenseService_1 = require("../services/expenseService");
 const expenseValidators_1 = require("../validators/expenseValidators");
 const apiResponse_1 = require("../utils/apiResponse");
+const budgetAlertService_1 = require("../services/budgetAlertService");
+/** Budget threshold push alerts must never break expense logging */
+const checkBudgetSafely = async (userId, expense) => {
+    try {
+        await budgetAlertService_1.BudgetAlertService.checkCategoryBudget(userId, expense.category, expense.date);
+    }
+    catch (err) {
+        console.warn('[Budget Alerts] Check failed:', err?.message || err);
+    }
+};
 class ExpenseController {
     static async createExpense(req, res, next) {
         try {
             const validated = expenseValidators_1.createExpenseSchema.parse(req.body);
             const expense = await expenseService_1.ExpenseService.createExpense(req.user.userId, validated);
+            await checkBudgetSafely(req.user.userId, expense);
             (0, apiResponse_1.sendSuccess)(res, expense, 'Expense added successfully', 201);
         }
         catch (err) {
@@ -20,6 +31,7 @@ class ExpenseController {
             const { id } = req.params;
             const validated = expenseValidators_1.updateExpenseSchema.parse(req.body);
             const updated = await expenseService_1.ExpenseService.updateExpense(req.user.userId, id, validated);
+            await checkBudgetSafely(req.user.userId, updated);
             (0, apiResponse_1.sendSuccess)(res, updated, 'Expense updated successfully');
         }
         catch (err) {

@@ -7,6 +7,16 @@ import {
   expenseQuerySchema
 } from '../validators/expenseValidators';
 import { sendSuccess } from '../utils/apiResponse';
+import { BudgetAlertService } from '../services/budgetAlertService';
+
+/** Budget threshold push alerts must never break expense logging */
+const checkBudgetSafely = async (userId: string, expense: { category: any; date: Date }) => {
+  try {
+    await BudgetAlertService.checkCategoryBudget(userId, expense.category, expense.date);
+  } catch (err: any) {
+    console.warn('[Budget Alerts] Check failed:', err?.message || err);
+  }
+};
 
 export class ExpenseController {
   static async createExpense(
@@ -20,6 +30,7 @@ export class ExpenseController {
         req.user!.userId,
         validated
       );
+      await checkBudgetSafely(req.user!.userId, expense);
       sendSuccess(res, expense, 'Expense added successfully', 201);
     } catch (err) {
       next(err);
@@ -39,6 +50,7 @@ export class ExpenseController {
         id,
         validated
       );
+      await checkBudgetSafely(req.user!.userId, updated);
       sendSuccess(res, updated, 'Expense updated successfully');
     } catch (err) {
       next(err);
